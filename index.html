@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kanban Todo</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, Segoe UI, Roboto, sans-serif;
+    background: #f4f5f7;
+    color: #172b4d;
+    padding: 24px;
+  }
+  h1 { margin-bottom: 20px; font-size: 24px; }
+  .board {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+  .column {
+    background: #ebecf0;
+    border-radius: 8px;
+    padding: 12px;
+  }
+  .column h2 {
+    font-size: 14px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #5e6c84;
+    margin-bottom: 12px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .count {
+    background: #dfe1e6;
+    border-radius: 10px;
+    padding: 0 8px;
+    font-size: 12px;
+    line-height: 20px;
+  }
+  .cards { min-height: 20px; }
+  .card {
+    background: #fff;
+    border-radius: 6px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    box-shadow: 0 1px 2px rgba(9,30,66,0.25);
+    cursor: grab;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .card.dragging { opacity: 0.4; }
+  .card span { word-break: break-word; flex: 1; }
+  .card button {
+    border: none;
+    background: none;
+    color: #a5adba;
+    cursor: pointer;
+    font-size: 16px;
+    line-height: 1;
+  }
+  .card button:hover { color: #de350b; }
+  .cards.drag-over { outline: 2px dashed #4c9aff; outline-offset: -2px; border-radius: 6px; }
+  .add {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .add input {
+    flex: 1;
+    border: none;
+    border-radius: 4px;
+    padding: 8px;
+    font-size: 14px;
+  }
+  .add button {
+    border: none;
+    background: #0052cc;
+    color: #fff;
+    border-radius: 4px;
+    padding: 8px 12px;
+    cursor: pointer;
+    font-size: 14px;
+  }
+  .add button:hover { background: #0747a6; }
+</style>
+</head>
+<body>
+  <h1>Kanban Todo</h1>
+  <div class="board" id="board"></div>
+
+<script>
+  const columns = [
+    { id: "todo", title: "Todo" },
+    { id: "doing", title: "Doing" },
+    { id: "done", title: "Done" },
+  ];
+
+  const board = document.getElementById("board");
+
+  columns.forEach(col => {
+    const el = document.createElement("div");
+    el.className = "column";
+    el.innerHTML = `
+      <h2>${col.title} <span class="count" data-count="${col.id}">0</span></h2>
+      <div class="cards" data-cards="${col.id}"></div>
+      <form class="add" data-add="${col.id}">
+        <input type="text" placeholder="Add a task..." autocomplete="off">
+        <button type="submit">Add</button>
+      </form>
+    `;
+    board.appendChild(el);
+  });
+
+  function updateCounts() {
+    columns.forEach(col => {
+      const cards = document.querySelector(`[data-cards="${col.id}"]`);
+      document.querySelector(`[data-count="${col.id}"]`).textContent =
+        cards.querySelectorAll(".card").length;
+    });
+  }
+
+  function makeCard(text) {
+    const card = document.createElement("div");
+    card.className = "card";
+    card.draggable = true;
+    const span = document.createElement("span");
+    span.textContent = text;
+    const del = document.createElement("button");
+    del.type = "button";
+    del.textContent = "×";
+    del.title = "Delete";
+    del.addEventListener("click", () => { card.remove(); updateCounts(); });
+    card.append(span, del);
+
+    card.addEventListener("dragstart", () => card.classList.add("dragging"));
+    card.addEventListener("dragend", () => card.classList.remove("dragging"));
+    return card;
+  }
+
+  // Add task handlers
+  document.querySelectorAll("[data-add]").forEach(form => {
+    form.addEventListener("submit", e => {
+      e.preventDefault();
+      const input = form.querySelector("input");
+      const text = input.value.trim();
+      if (!text) return;
+      const colId = form.getAttribute("data-add");
+      document.querySelector(`[data-cards="${colId}"]`).appendChild(makeCard(text));
+      input.value = "";
+      updateCounts();
+    });
+  });
+
+  // Drag & drop between columns
+  document.querySelectorAll("[data-cards]").forEach(zone => {
+    zone.addEventListener("dragover", e => {
+      e.preventDefault();
+      zone.classList.add("drag-over");
+      const dragging = document.querySelector(".dragging");
+      const after = getDragAfterElement(zone, e.clientY);
+      if (after == null) zone.appendChild(dragging);
+      else zone.insertBefore(dragging, after);
+    });
+    zone.addEventListener("dragleave", () => zone.classList.remove("drag-over"));
+    zone.addEventListener("drop", () => { zone.classList.remove("drag-over"); updateCounts(); });
+  });
+
+  function getDragAfterElement(zone, y) {
+    const cards = [...zone.querySelectorAll(".card:not(.dragging)")];
+    return cards.reduce((closest, child) => {
+      const box = child.getBoundingClientRect();
+      const offset = y - box.top - box.height / 2;
+      if (offset < 0 && offset > closest.offset) {
+        return { offset, element: child };
+      }
+      return closest;
+    }, { offset: -Infinity }).element;
+  }
+
+  // Seed examples
+  ["Write project brief", "Buy groceries"].forEach(t =>
+    document.querySelector('[data-cards="todo"]').appendChild(makeCard(t)));
+  document.querySelector('[data-cards="doing"]').appendChild(makeCard("Design the logo"));
+  document.querySelector('[data-cards="done"]').appendChild(makeCard("Set up repo"));
+  updateCounts();
+</script>
+</body>
+</html>
